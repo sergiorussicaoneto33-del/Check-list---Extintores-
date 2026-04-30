@@ -1,0 +1,210 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  
+  <title>Checklist Profissional</title>
+  
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+  
+  <style>
+    body {
+      margin: 0;
+      font-family: Arial;
+      background: linear-gradient(rgba(180, 0, 0, 0.9), rgba(120, 0, 0, 0.9)),
+        url('https://cdn-icons-png.flaticon.com/512/3063/3063823.png');
+      background-size: 120px;
+      color: white;
+    }
+    
+    .container {
+      max-width: 500px;
+      margin: auto;
+      padding: 15px;
+    }
+    
+    .card {
+      background: white;
+      color: #333;
+      padding: 15px;
+      border-radius: 15px;
+      margin-bottom: 15px;
+    }
+    
+    .check-item {
+      padding: 8px;
+    }
+    
+    textarea {
+      width: 100%;
+      border-radius: 10px;
+      padding: 10px;
+    }
+    
+    canvas {
+      border: 2px solid #ccc;
+      border-radius: 10px;
+      width: 100%;
+      height: 150px;
+    }
+    
+    button {
+      width: 100%;
+      padding: 14px;
+      border: none;
+      border-radius: 10px;
+      background: red;
+      color: white;
+      font-weight: bold;
+    }
+  </style>
+</head>
+
+<body>
+  
+  <div class="container">
+    
+    <h2>🧯 Checklist Extintor</h2>
+    
+    <div class="card" id="info"></div>
+    
+    <div class="card">
+      <div class="check-item"><input type="checkbox"> Pressão OK</div>
+      <div class="check-item"><input type="checkbox"> Lacre intacto</div>
+      <div class="check-item"><input type="checkbox"> Sem danos</div>
+      <div class="check-item"><input type="checkbox"> Sinalização</div>
+      <div class="check-item"><input type="checkbox"> Acesso livre</div>
+    </div>
+    
+    <div class="card">
+      <label>📷 Foto do Extintor:</label>
+      <input type="file" id="foto" accept="image/*" capture="environment">
+    </div>
+    
+    <div class="card">
+      <label>✍️ Assinatura:</label>
+      <canvas id="assinatura"></canvas>
+      <button onclick="limparAssinatura()">Limpar Assinatura</button>
+    </div>
+    
+    <div class="card">
+      <textarea id="obs" placeholder="Observações"></textarea>
+    </div>
+    
+    <button onclick="gerarPDF()">📄 Gerar Relatório Completo</button>
+    
+  </div>
+  
+  <script>
+    const { jsPDF } = window.jspdf;
+    
+    // BANCO SIMPLES
+    const banco = {
+      "EXT001": { tipo: "ABC", local: "Recepção" },
+      "EXT002": { tipo: "CO2", local: "Sala elétrica" }
+    };
+    
+    const params = new URLSearchParams(window.location.search);
+    const id = params.get("id");
+    
+    document.getElementById("info").innerHTML = `
+<b>ID:</b> ${id}<br>
+<b>Tipo:</b> ${banco[id]?.tipo || "-"}<br>
+<b>Local:</b> ${banco[id]?.local || "-"}
+`;
+    
+    
+    // ASSINATURA
+    const canvas = document.getElementById("assinatura");
+    const ctx = canvas.getContext("2d");
+    
+    let desenhando = false;
+    
+    canvas.addEventListener("mousedown", () => desenhando = true);
+    canvas.addEventListener("mouseup", () => desenhando = false);
+    canvas.addEventListener("mousemove", desenhar);
+    
+    canvas.addEventListener("touchstart", () => desenhando = true);
+    canvas.addEventListener("touchend", () => desenhando = false);
+    canvas.addEventListener("touchmove", desenharTouch);
+    
+    function desenhar(e) {
+      if (!desenhando) return;
+      ctx.lineWidth = 2;
+      ctx.lineCap = "round";
+      ctx.lineTo(e.offsetX, e.offsetY);
+      ctx.stroke();
+    }
+    
+    function desenharTouch(e) {
+      if (!desenhando) return;
+      const rect = canvas.getBoundingClientRect();
+      ctx.lineTo(e.touches[0].clientX - rect.left, e.touches[0].clientY - rect.top);
+      ctx.stroke();
+    }
+    
+    function limparAssinatura() {
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+    }
+    
+    
+    // GERAR PDF
+    function gerarPDF() {
+      
+      const doc = new jsPDF();
+      
+      let y = 10;
+      
+      doc.text("RELATÓRIO DE INSPEÇÃO", 10, y);
+      y += 10;
+      
+      doc.text(`Extintor: ${id}`, 10, y);
+      y += 10;
+      
+      const checks = document.querySelectorAll("input[type=checkbox]");
+      
+      checks.forEach((c, i) => {
+        doc.text(`Item ${i+1}: ${c.checked ? "OK" : "NÃO OK"}`, 10, y);
+        y += 7;
+      });
+      
+      y += 5;
+      
+      doc.text("Observações:", 10, y);
+      y += 7;
+      
+      doc.text(document.getElementById("obs").value || "-", 10, y);
+      
+      y += 10;
+      
+      // FOTO
+      const foto = document.getElementById("foto").files[0];
+      
+      if (foto) {
+        const reader = new FileReader();
+        reader.onload = function(e) {
+          
+          doc.addImage(e.target.result, "JPEG", 10, y, 60, 50);
+          
+          // ASSINATURA
+          const assinaturaImg = canvas.toDataURL("image/png");
+          doc.addImage(assinaturaImg, "PNG", 10, y + 55, 60, 30);
+          
+          doc.save(`Relatorio_${id}.pdf`);
+        };
+        reader.readAsDataURL(foto);
+        
+      } else {
+        const assinaturaImg = canvas.toDataURL("image/png");
+        doc.addImage(assinaturaImg, "PNG", 10, y, 60, 30);
+        
+        doc.save(`Relatorio_${id}.pdf`);
+      }
+    }
+  </script>
+  
+</body>
+
+</html>
